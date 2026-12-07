@@ -131,12 +131,22 @@ function renderList() {
   renderCount();
 }
 
+const PASTELS = ['lavender', 'mint', 'peach', 'sky', 'butter', 'pink'];
+const pastel = (n) => `var(--p-${PASTELS[n % PASTELS.length]})`;
+// 같은 단어는 언제나 같은 색을 받는다.
+const hash = (s) => [...s].reduce((sum, ch) => sum + ch.codePointAt(0), 0);
+
 function wordCard(w) {
   const li = el('li', 'word-card');
   const main = el('button', 'word-main');
   main.type = 'button';
   main.setAttribute('aria-label', `${w.word}, ${w.meaning}, 수정`);
-  main.append(el('span', 'w', w.word), el('span', 'm', w.meaning));
+  const tile = el('span', 'tile', [...w.word][0].toUpperCase());
+  tile.setAttribute('aria-hidden', 'true');
+  tile.style.setProperty('--tint', pastel(hash(w.word)));
+  const text = el('span', 'text');
+  text.append(el('span', 'w', w.word), el('span', 'm', w.meaning));
+  main.append(tile, text);
   main.addEventListener('click', () => openWordDialog(w.id));
   li.append(main);
   return li;
@@ -251,6 +261,7 @@ function showQuestion() {
   $('#q-label').textContent = w2m ? '이 단어의 뜻은?' : '이 뜻에 맞는 단어는?';
   $('#q-text').textContent = w2m ? w.word : w.meaning;
   $('#test-progress').textContent = `${test.idx + 1} / ${test.queue.length}`;
+  document.querySelector('.q-card').style.setProperty('--tint', pastel(test.idx + 3));
   $('#in-answer').value = '';
   $('#answer-form').hidden = false;
   $('#result').hidden = true;

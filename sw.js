@@ -1,5 +1,5 @@
 // 앱 파일을 고치면 이 버전 숫자를 올려야 설치된 기기에 새 파일이 반영된다.
-const CACHE = 'vocab-v2';
+const CACHE = 'vocab-v3';
 const ASSETS = [
   './',
   'index.html',
