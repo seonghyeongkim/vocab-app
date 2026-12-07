@@ -4,8 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>내 단어장</title>
-<meta name="theme-color" content="#EEF2FF" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0F1020" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="단어장">
@@ -33,12 +32,12 @@
 <main>
   <!-- 단어 목록 -->
   <section id="view-list" aria-labelledby="view-title">
-    <div class="toolbar">
-      <label class="search">
-        <span class="sr-only">단어 검색</span>
+    <div class="search">
+      <label for="search" class="sr-only">단어 검색</label>
+      <input id="search" type="search" placeholder="단어나 뜻 검색" autocomplete="off" autocapitalize="off" enterkeyhint="search">
+      <button id="search-orb" class="search-orb" type="button" aria-label="검색">
         <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
-        <input id="search" type="search" placeholder="단어나 뜻 검색" autocomplete="off" autocapitalize="off" enterkeyhint="search">
-      </label>
+      </button>
     </div>
     <ul id="word-list" class="word-list"></ul>
     <p id="list-empty" class="empty" hidden></p>
@@ -59,14 +58,17 @@
     </div>
 
     <div id="test-run" hidden>
-      <p id="test-progress" class="progress" aria-live="polite"></p>
+      <div class="test-top">
+        <p id="test-progress" class="progress" aria-live="polite"></p>
+        <button id="test-quit" class="btn text" type="button">그만하기</button>
+      </div>
       <div class="q-card">
         <span id="q-label" class="q-label"></span>
         <span id="q-text" class="q-text"></span>
       </div>
       <form id="answer-form" class="answer-form" novalidate>
         <label for="in-answer" class="sr-only">답</label>
-        <input id="in-answer" type="text" placeholder="답을 입력하세요" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" maxlength="500">
+        <input id="in-answer" class="field" type="text" placeholder="답을 입력하세요" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" maxlength="500">
         <button id="btn-check" class="btn primary" type="submit">확인</button>
       </form>
       <div id="result" class="result" role="status" hidden>
@@ -78,11 +80,11 @@
           <button id="btn-next" class="btn primary" type="button">다음</button>
         </div>
       </div>
-      <button id="test-quit" class="btn text block" type="button">그만하기</button>
     </div>
 
     <div id="test-done" class="panel" hidden>
       <h2>시험 결과</h2>
+      <p id="test-rating" class="rating"></p>
       <p id="test-score" class="score"></p>
       <div id="wrong-wrap">
         <h3>틀린 단어</h3>
@@ -125,9 +127,9 @@
   <form id="word-form" novalidate>
     <h2 id="dlg-word-title">단어 추가</h2>
     <label for="in-word">단어</label>
-    <input id="in-word" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next" maxlength="200">
+    <input id="in-word" class="field" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next" maxlength="200">
     <label for="in-meaning">뜻</label>
-    <input id="in-meaning" type="text" autocomplete="off" enterkeyhint="done" maxlength="500">
+    <input id="in-meaning" class="field" type="text" autocomplete="off" enterkeyhint="done" maxlength="500">
     <p id="word-error" class="error" role="alert" hidden></p>
     <div class="dlg-actions">
       <button id="btn-delete" class="btn danger-text" type="button" hidden>삭제</button>

@@ -315,7 +315,8 @@ function finishTest() {
   const total = test.results.length;
   const right = test.results.filter((r) => r.ok).length;
   const wrong = test.results.filter((r) => !r.ok);
-  $('#test-score').textContent = `${total}문제 중 ${right}개 정답 · ${Math.round((right / total) * 100)}점`;
+  $('#test-rating').textContent = `${Math.round((right / total) * 100)}점`;
+  $('#test-score').textContent = `${total}문제 중 ${right}개 정답`;
 
   $('#wrong-list').replaceChildren(...wrong.map((r) => {
     const w = byId(r.id);
@@ -417,6 +418,7 @@ function init() {
   if (saved) saved.checked = true;
 
   $('#search').addEventListener('input', renderList);
+  $('#search-orb').addEventListener('click', () => $('#search').focus());
   $('#fab').addEventListener('click', () => openWordDialog());
 
   $('#word-form').addEventListener('submit', submitWord);
