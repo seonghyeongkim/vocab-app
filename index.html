@@ -100,8 +100,26 @@
   <!-- 설정 -->
   <section id="view-settings" hidden>
     <div class="panel">
+      <h2>기기 간 동기화</h2>
+      <div id="sync-off">
+        <p class="hint">내 GitHub 계정의 비공개 Gist에 단어를 저장해 폰과 태블릿을 자동으로 맞춥니다. 기기마다 같은 토큰을 한 번씩 넣으면 됩니다.</p>
+        <a class="link" href="https://github.com/settings/tokens/new?scopes=gist&amp;description=vocab-app" target="_blank" rel="noopener">GitHub에서 토큰 만들기</a>
+        <form id="sync-form" novalidate>
+          <label for="in-token" class="field-label">GitHub 토큰</label>
+          <input id="in-token" class="field" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ghp_로 시작하는 토큰">
+          <button class="btn primary block" type="submit">동기화 연결</button>
+        </form>
+      </div>
+      <div id="sync-on" hidden>
+        <p id="sync-status" class="hint" role="status"></p>
+        <button id="btn-sync-now" class="btn outline block" type="button">지금 동기화</button>
+        <button id="btn-sync-off" class="btn text unlink" type="button">이 기기 연결 해제</button>
+      </div>
+      <p id="sync-error" class="error" role="alert" hidden></p>
+    </div>
+    <div class="panel">
       <h2>백업</h2>
-      <p class="hint">단어는 이 기기의 브라우저에만 저장됩니다. 브라우저 데이터를 지우면 함께 사라지므로 가끔 백업 파일을 저장해 두세요. 다른 기기로 옮길 때도 이 파일을 씁니다.</p>
+      <p class="hint">동기화를 켜지 않으면 단어는 이 기기의 브라우저에만 저장되고, 브라우저 데이터를 지우면 함께 사라집니다. 가끔 백업 파일을 저장해 두세요.</p>
       <button id="btn-export" class="btn primary block" type="button">백업 파일 저장</button>
       <button id="btn-import" class="btn outline block" type="button">백업 파일 가져오기</button>
       <input id="import-file" type="file" accept="application/json,.json" hidden>

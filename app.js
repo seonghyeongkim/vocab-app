@@ -1,6 +1,8 @@
 'use strict';
 
 const KEY = 'vocab.v1';
+const TOMBS_KEY = 'vocab.tombs';
+const SYNC_KEY = 'vocab.sync';
 const PREFS_KEY = 'vocab.prefs';
 const VIEWS = { list: '단어', test: '시험', settings: '설정' };
 
@@ -24,19 +26,24 @@ function load() {
   }
 }
 
-function save() {
+function loadJSON(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+}
+
+// fromSync: 동기화로 받은 내용을 저장할 때는 다시 올려 보낼 필요가 없다.
+function save(fromSync = false) {
   try {
     localStorage.setItem(KEY, JSON.stringify(words));
-    return true;
+    localStorage.setItem(TOMBS_KEY, JSON.stringify(tombs));
   } catch {
     toast('저장 공간이 부족해 저장하지 못했습니다.');
     return false;
   }
+  if (!fromSync) scheduleSync();
+  return true;
 }
 
-function loadPrefs() {
-  try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch { return {}; }
-}
+const loadPrefs = () => loadJSON(PREFS_KEY, {});
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 const norm = (s) => s.trim().toLowerCase();
@@ -44,6 +51,9 @@ const sameEntry = (a, b) => norm(a.word) === norm(b.word) && norm(a.meaning) ===
 const byId = (id) => words.find((w) => w.id === id);
 
 let words = load();
+// 삭제 기록. 다른 기기에 "이 단어는 지워졌다"고 알려 주려면 남겨 둬야 한다.
+let tombs = loadJSON(TOMBS_KEY, []).filter((t) => t && typeof t.id === 'string');
+let syncCfg = loadJSON(SYNC_KEY, {});
 
 /* ---------- 공통 UI ---------- */
 
@@ -186,13 +196,18 @@ function submitWord(e) {
 
   if (editingId) {
     const target = byId(editingId);
-    const before = { word: target.word, meaning: target.meaning };
-    Object.assign(target, entry);
+    if (!target) { // 편집 중에 다른 기기에서 삭제된 경우
+      $('#dlg-word').close();
+      return toast('다른 기기에서 삭제된 단어입니다.');
+    }
+    const before = { word: target.word, meaning: target.meaning, updated: target.updated };
+    Object.assign(target, entry, { updated: Date.now() });
     if (!save()) { Object.assign(target, before); return; }
     $('#dlg-word').close();
     toast('수정했습니다.');
   } else {
-    words.push({ id: uid(), ...entry, created: Date.now() });
+    const now = Date.now();
+    words.push({ id: uid(), ...entry, created: now, updated: now });
     if (!save()) { words.pop(); return; }
     // 여러 단어를 이어서 넣을 수 있게 창을 열어 둔다.
     $('#word-form').reset();
@@ -209,7 +224,8 @@ async function deleteWord() {
   if (!(await confirmDialog(`"${w.word}" 단어를 삭제할까요?`, '삭제'))) return;
   const before = words;
   words = words.filter((x) => x.id !== w.id);
-  if (!save()) { words = before; return; }
+  tombs.push({ id: w.id, deleted: true, updated: Date.now() });
+  if (!save()) { words = before; tombs.pop(); return; }
   $('#dlg-word').close();
   renderList();
   toast('삭제했습니다.');
@@ -378,7 +394,7 @@ async function exportData() {
 function mergeWords(incoming) {
   let added = 0;
   let skipped = 0;
-  const ids = new Set(words.map((w) => w.id));
+  const ids = new Set([...words, ...tombs].map((w) => w.id));
   for (const item of incoming) {
     if (!isWord(item)) { skipped++; continue; }
     const entry = {
@@ -386,6 +402,7 @@ function mergeWords(incoming) {
       word: item.word.trim(),
       meaning: item.meaning.trim(),
       created: Number(item.created) || Date.now(),
+      updated: Date.now(),
     };
     if (words.some((w) => sameEntry(w, entry))) { skipped++; continue; }
     words.push(entry);
@@ -415,11 +432,205 @@ async function clearAll() {
   if (!words.length) return toast('삭제할 단어가 없습니다.');
   if (!(await confirmDialog(`단어 ${words.length}개를 모두 삭제할까요? 되돌릴 수 없습니다.`, '모두 삭제'))) return;
   const before = words;
+  const beforeTombs = tombs;
+  const now = Date.now();
+  tombs = tombs.concat(words.map((w) => ({ id: w.id, deleted: true, updated: now })));
   words = [];
-  if (!save()) { words = before; return; }
+  if (!save()) { words = before; tombs = beforeTombs; return; }
   resetTest();
   renderCount();
   toast('모든 단어를 삭제했습니다.');
+}
+
+/* ---------- 기기 간 동기화 (GitHub Gist) ---------- */
+
+const SYNC_FILE = 'vocab-sync.json';
+const GH_API = 'https://api.github.com';
+let syncing = false;
+let syncQueued = false;
+let syncTimer;
+
+const stamp = (r) => r.updated || r.created || 0;
+
+// 같은 id는 더 나중에 바뀐 쪽이 이긴다. 시각이 같으면 삭제가 이긴다.
+function mergeRecords(a, b) {
+  const map = new Map();
+  for (const r of [...a, ...b]) {
+    const cur = map.get(r.id);
+    if (!cur || stamp(r) > stamp(cur) || (stamp(r) === stamp(cur) && r.deleted && !cur.deleted)) map.set(r.id, r);
+  }
+  return [...map.values()];
+}
+
+// 두 기기에서 같은 단어를 따로 넣었으면 먼저 만든 것만 남긴다.
+function dedupe(records) {
+  const live = records.filter((r) => !r.deleted).sort((x, y) => (x.created || 0) - (y.created || 0) || (x.id < y.id ? -1 : 1));
+  const kept = [];
+  const dropped = new Set();
+  for (const r of live) {
+    if (kept.some((k) => sameEntry(k, r))) dropped.add(r.id);
+    else kept.push(r);
+  }
+  if (!dropped.size) return records;
+  const now = Date.now();
+  return records.map((r) => (dropped.has(r.id) ? { id: r.id, deleted: true, updated: now } : r));
+}
+
+const canonical = (records) => JSON.stringify(
+  records
+    .map((r) => (r.deleted ? [r.id, 1, stamp(r)] : [r.id, 0, stamp(r), r.word, r.meaning, r.created || 0]))
+    .sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0))
+);
+
+const validRecord = (r) => r && typeof r.id === 'string' && (r.deleted === true || isWord(r));
+const toRecord = (r) => (r.deleted
+  ? { id: r.id, deleted: true, updated: stamp(r) }
+  : { id: r.id, word: r.word.trim(), meaning: r.meaning.trim(), created: Number(r.created) || 0, updated: stamp(r) });
+
+const localRecords = () => [...words, ...tombs].map(toRecord);
+
+async function gh(path, options = {}) {
+  const res = await fetch(GH_API + path, {
+    ...options,
+    cache: 'no-store',
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${syncCfg.token}`,
+      'X-GitHub-Api-Version': '2022-11-28',
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+    },
+  });
+  if (!res.ok) throw Object.assign(new Error('GitHub ' + res.status), { status: res.status });
+  return res.json();
+}
+
+const syncPayload = (records) => JSON.stringify({ app: 'vocab', version: 2, records });
+
+async function findOrCreateGist() {
+  const list = await gh('/gists?per_page=100');
+  const found = list.find((g) => g.files && g.files[SYNC_FILE]);
+  if (found) return found.id;
+  const created = await gh('/gists', {
+    method: 'POST',
+    body: JSON.stringify({ description: '내 단어장 동기화 데이터', public: false, files: { [SYNC_FILE]: { content: syncPayload(localRecords()) } } }),
+  });
+  return created.id;
+}
+
+async function readRemote() {
+  const gist = await gh('/gists/' + syncCfg.gistId);
+  const file = gist.files && gist.files[SYNC_FILE];
+  if (!file) return [];
+  const text = file.truncated ? await (await fetch(file.raw_url, { cache: 'no-store' })).text() : file.content;
+  let parsed;
+  try { parsed = JSON.parse(text); } catch { throw Object.assign(new Error('bad remote data'), { status: 'bad' }); }
+  if (!parsed || !Array.isArray(parsed.records)) throw Object.assign(new Error('bad remote data'), { status: 'bad' });
+  return parsed.records.filter(validRecord).map(toRecord);
+}
+
+function saveSyncCfg() {
+  try { localStorage.setItem(SYNC_KEY, JSON.stringify(syncCfg)); } catch {}
+}
+
+function syncErrorMessage(err) {
+  if (err.status === 401 || err.status === 403) return '토큰이 올바르지 않거나 만료됐습니다. 새 토큰으로 다시 연결하세요.';
+  if (err.status === 'bad') return '저장된 동기화 데이터를 읽을 수 없습니다.';
+  if (err.status) return `GitHub 오류(${err.status})로 동기화하지 못했습니다. 잠시 뒤 다시 시도합니다.`;
+  return '인터넷에 연결되지 않았습니다. 연결되면 자동으로 다시 동기화합니다.';
+}
+
+// 받아 오기 → 합치기 → 달라진 쪽만 반영. 어느 기기에서 먼저 돌려도 결과가 같다.
+async function syncNow() {
+  if (!syncCfg.token) return false;
+  if (syncing) { syncQueued = true; return false; }
+  syncing = true;
+  renderSync();
+  let ok = false;
+  try {
+    if (!syncCfg.gistId) {
+      syncCfg.gistId = await findOrCreateGist();
+      saveSyncCfg();
+    }
+    const remote = await readRemote();
+    const before = canonical(localRecords());
+    const merged = dedupe(mergeRecords(localRecords(), remote));
+    const after = canonical(merged);
+    if (after !== before) {
+      words = merged.filter((r) => !r.deleted);
+      tombs = merged.filter((r) => r.deleted);
+      save(true);
+      refreshAfterSync();
+    }
+    if (after !== canonical(remote)) {
+      await gh('/gists/' + syncCfg.gistId, { method: 'PATCH', body: JSON.stringify({ files: { [SYNC_FILE]: { content: syncPayload(merged) } } }) });
+    }
+    syncCfg.last = Date.now();
+    syncCfg.error = '';
+    ok = true;
+  } catch (err) {
+    if (err.status === 404) syncCfg.gistId = ''; // Gist가 지워졌으면 다음 번에 다시 찾거나 만든다.
+    syncCfg.error = syncErrorMessage(err);
+    syncCfg.authFailed = err.status === 401 || err.status === 403;
+  }
+  saveSyncCfg();
+  syncing = false;
+  renderSync();
+  if (syncQueued) { syncQueued = false; scheduleSync(0); }
+  return ok;
+}
+
+function scheduleSync(delay = 1500) {
+  if (!syncCfg.token) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncNow, delay);
+}
+
+function refreshAfterSync() {
+  renderCount();
+  if (!$('#view-list').hidden) renderList();
+  if (!$('#view-test').hidden) renderTestSetup();
+}
+
+function renderSync() {
+  const on = !!syncCfg.token;
+  $('#sync-off').hidden = on;
+  $('#sync-on').hidden = !on;
+  const err = $('#sync-error');
+  err.hidden = !syncCfg.error;
+  err.textContent = syncCfg.error || '';
+  if (!on) return;
+  const when = syncCfg.last
+    ? new Date(syncCfg.last).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+    : '';
+  $('#sync-status').textContent = syncing ? '동기화하는 중입니다.' : when ? `동기화가 켜져 있습니다. 마지막 동기화 ${when}` : '동기화가 켜져 있습니다.';
+  $('#btn-sync-now').disabled = syncing;
+}
+
+async function connectSync(e) {
+  e.preventDefault();
+  const token = $('#in-token').value.trim();
+  if (!token) {
+    syncCfg.error = '토큰을 붙여 넣으세요.';
+    return renderSync();
+  }
+  syncCfg = { token };
+  const ok = await syncNow();
+  if (!ok && syncCfg.authFailed) {
+    // 틀린 토큰은 저장하지 않는다.
+    syncCfg = { error: syncCfg.error };
+    saveSyncCfg();
+    return renderSync();
+  }
+  $('#in-token').value = '';
+  if (ok) toast('동기화를 연결했습니다.');
+}
+
+function disconnectSync() {
+  clearTimeout(syncTimer);
+  syncCfg = {};
+  saveSyncCfg();
+  renderSync();
+  toast('이 기기의 동기화 연결을 해제했습니다. 단어는 그대로 남습니다.');
 }
 
 /* ---------- 시작 ---------- */
@@ -453,8 +664,19 @@ function init() {
   });
   $('#btn-clear').addEventListener('click', clearAll);
 
+  $('#sync-form').addEventListener('submit', connectSync);
+  $('#btn-sync-now').addEventListener('click', syncNow);
+  $('#btn-sync-off').addEventListener('click', disconnectSync);
+
   window.addEventListener('hashchange', route);
   route();
+  renderSync();
+
+  // 앱을 열 때, 다시 화면으로 돌아올 때, 인터넷이 다시 연결될 때, 그리고 켜 둔 동안 1분마다 맞춘다.
+  syncNow();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
+  window.addEventListener('online', syncNow);
+  setInterval(() => { if (!document.hidden) syncNow(); }, 60000);
 
   // 브라우저가 저장 공간을 임의로 비우지 않도록 요청한다.
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

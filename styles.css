@@ -214,6 +214,11 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .panel h2 { font-size: 21px; font-weight: 700; line-height: 1.43; margin-bottom: 8px; }
 .hint { color: var(--muted); font-size: 14px; line-height: 1.43; }
 #test-setup-msg { margin-top: 24px; }
+.link { display: inline-block; padding: 12px 0; color: var(--ink); font-size: 14px; font-weight: 500; text-underline-offset: 3px; }
+.field-label { display: block; color: var(--muted); font-size: 14px; font-weight: 500; line-height: 1.29; margin: 8px 0 8px; }
+#in-token { width: 100%; }
+.btn.outline:disabled { border-color: var(--border-strong); color: var(--muted); cursor: not-allowed; }
+.btn.unlink { margin: 8px 0 0 -8px; font-size: 14px; }
 
 /* 시험 */
 .test-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
