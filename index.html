@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>내 단어장</title>
+<meta name="theme-color" content="#EEF2FF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1020" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="단어장">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<svg xmlns="http://www.w3.org/2000/svg" hidden>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+  <symbol id="i-cards" viewBox="0 0 24 24"><rect x="3" y="7" width="14" height="13" rx="2"/><path d="M7 7V5a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-3"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+</svg>
+
+<header class="app-header">
+  <h1 id="view-title">단어</h1>
+  <p id="count-line" class="count-line"></p>
+</header>
+
+<main>
+  <!-- 단어 목록 -->
+  <section id="view-list" aria-labelledby="view-title">
+    <div class="toolbar">
+      <label class="search">
+        <span class="sr-only">단어 검색</span>
+        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+        <input id="search" type="search" placeholder="단어나 뜻 검색" autocomplete="off" autocapitalize="off" enterkeyhint="search">
+      </label>
+    </div>
+    <ul id="word-list" class="word-list"></ul>
+    <p id="list-empty" class="empty" hidden></p>
+  </section>
+
+  <!-- 시험 -->
+  <section id="view-test" hidden>
+    <div id="test-setup" class="panel">
+      <fieldset class="seg-field">
+        <legend>문제 방식</legend>
+        <div class="seg">
+          <input type="radio" name="dir" id="d-w2m" value="w2m" checked><label for="d-w2m">단어 보고 뜻 쓰기</label>
+          <input type="radio" name="dir" id="d-m2w" value="m2w"><label for="d-m2w">뜻 보고 단어 쓰기</label>
+        </div>
+      </fieldset>
+      <p id="test-setup-msg" class="hint"></p>
+      <button id="test-start" class="btn primary block" type="button">시험 시작</button>
+    </div>
+
+    <div id="test-run" hidden>
+      <p id="test-progress" class="progress" aria-live="polite"></p>
+      <div class="q-card">
+        <span id="q-label" class="q-label"></span>
+        <span id="q-text" class="q-text"></span>
+      </div>
+      <form id="answer-form" class="answer-form" novalidate>
+        <label for="in-answer" class="sr-only">답</label>
+        <input id="in-answer" type="text" placeholder="답을 입력하세요" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" maxlength="500">
+        <button id="btn-check" class="btn primary" type="submit">확인</button>
+      </form>
+      <div id="result" class="result" role="status" hidden>
+        <p id="result-title" class="result-title"></p>
+        <p id="result-answer" class="result-answer"></p>
+        <p id="result-given" class="hint"></p>
+        <div class="result-actions">
+          <button id="btn-override" class="btn outline" type="button">맞은 걸로 처리</button>
+          <button id="btn-next" class="btn primary" type="button">다음</button>
+        </div>
+      </div>
+      <button id="test-quit" class="btn text block" type="button">그만하기</button>
+    </div>
+
+    <div id="test-done" class="panel" hidden>
+      <h2>시험 결과</h2>
+      <p id="test-score" class="score"></p>
+      <div id="wrong-wrap">
+        <h3>틀린 단어</h3>
+        <ul id="wrong-list" class="wrong-list"></ul>
+      </div>
+      <button id="test-retry-wrong" class="btn primary block" type="button">틀린 단어만 다시 시험</button>
+      <button id="test-restart" class="btn outline block" type="button">처음으로</button>
+    </div>
+  </section>
+
+  <!-- 설정 -->
+  <section id="view-settings" hidden>
+    <div class="panel">
+      <h2>백업</h2>
+      <p class="hint">단어는 이 기기의 브라우저에만 저장됩니다. 브라우저 데이터를 지우면 함께 사라지므로 가끔 백업 파일을 저장해 두세요. 다른 기기로 옮길 때도 이 파일을 씁니다.</p>
+      <button id="btn-export" class="btn primary block" type="button">백업 파일 저장</button>
+      <button id="btn-import" class="btn outline block" type="button">백업 파일 가져오기</button>
+      <input id="import-file" type="file" accept="application/json,.json" hidden>
+    </div>
+    <div class="panel">
+      <h2>초기화</h2>
+      <p class="hint">저장된 단어를 모두 지웁니다. 되돌릴 수 없습니다.</p>
+      <button id="btn-clear" class="btn danger-outline block" type="button">모든 단어 삭제</button>
+    </div>
+  </section>
+</main>
+
+<button id="fab" class="fab" type="button">
+  <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>
+  <span>단어 추가</span>
+</button>
+
+<nav class="tabbar" aria-label="주 메뉴">
+  <a href="#list" data-view="list"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><span>단어</span></a>
+  <a href="#test" data-view="test"><svg class="icon" aria-hidden="true"><use href="#i-cards"/></svg><span>시험</span></a>
+  <a href="#settings" data-view="settings"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg><span>설정</span></a>
+</nav>
+
+<dialog id="dlg-word" aria-labelledby="dlg-word-title">
+  <form id="word-form" novalidate>
+    <h2 id="dlg-word-title">단어 추가</h2>
+    <label for="in-word">단어</label>
+    <input id="in-word" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next" maxlength="200">
+    <label for="in-meaning">뜻</label>
+    <input id="in-meaning" type="text" autocomplete="off" enterkeyhint="done" maxlength="500">
+    <p id="word-error" class="error" role="alert" hidden></p>
+    <div class="dlg-actions">
+      <button id="btn-delete" class="btn danger-text" type="button" hidden>삭제</button>
+      <span class="spacer"></span>
+      <button id="btn-cancel" class="btn text" type="button">닫기</button>
+      <button class="btn primary" type="submit">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-confirm" aria-labelledby="confirm-msg">
+  <p id="confirm-msg"></p>
+  <div class="dlg-actions">
+    <span class="spacer"></span>
+    <button id="confirm-no" class="btn text" type="button">취소</button>
+    <button id="confirm-yes" class="btn danger" type="button">삭제</button>
+  </div>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
