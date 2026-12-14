@@ -162,6 +162,8 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 }
 .seg input:focus-visible + label { outline: 2px solid var(--ink); outline-offset: 2px; }
 .seg-field legend { padding: 0; margin-bottom: 12px; font-weight: 600; line-height: 1.25; }
+.seg-field + .seg-field { margin-top: 24px; }
+.day-select { display: block; width: 100%; margin-top: 12px; font-size: 16px; }
 
 /* 검색 */
 .search {
@@ -188,6 +190,16 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .search-orb .icon { width: 18px; height: 18px; stroke-width: 2.5; }
 
 /* 단어 목록: 카드 대신 가는 선으로 나눈 글줄 */
+/* 날짜별 묶음 */
+.day + .day { margin-top: 32px; }
+.day-head {
+  display: flex; align-items: center; gap: 12px;
+  padding-bottom: 8px; border-bottom: 1px solid var(--hairline);
+}
+.day-title { font-size: 18px; font-weight: 700; line-height: 1.33; }
+.day-count { margin-right: auto; color: var(--muted); font-size: 14px; white-space: nowrap; }
+.btn.day-test { flex: none; height: 44px; padding: 0 16px; border-radius: var(--r-full); font-size: 14px; }
+
 .word-list { list-style: none; margin: 0; padding: 0; display: grid; column-gap: 48px; }
 .word-card { border-bottom: 1px solid var(--hairline-soft); }
 .word-main {
@@ -321,3 +333,6 @@ dialog .field { width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* 시험 탭은 한 번에 한 구역만 보이므로 아래 구분선이 필요 없다. */
+#view-test .panel { border-bottom: 0; }

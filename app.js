@@ -91,6 +91,8 @@ function confirmDialog(message, okLabel) {
   });
 }
 
+const checkedValue = (name) => document.querySelector(`input[name="${name}"]:checked`).value;
+
 function el(tag, cls, text) {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -121,15 +123,46 @@ function renderCount() {
   $('#count-line').textContent = words.length ? `단어 ${words.length}개` : '';
 }
 
+/* ---------- 날짜 ---------- */
+
+const pad = (n) => String(n).padStart(2, '0');
+// 단어를 저장한 날(이 기기의 시간대 기준)
+function dayKey(ts) {
+  const d = new Date(ts || 0);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+function dayLabel(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const daysAgo = Math.round((today - date) / 86400000);
+  const md = y === now.getFullYear() ? `${m}월 ${d}일` : `${y}년 ${m}월 ${d}일`;
+  if (daysAgo === 0) return `오늘, ${md}`;
+  if (daysAgo === 1) return `어제, ${md}`;
+  return `${md} ${WEEKDAYS[date.getDay()]}요일`;
+}
+
+// 최근 날짜부터, 같은 날 안에서는 최근에 넣은 단어부터
+function groupByDay(list) {
+  const groups = new Map();
+  for (const w of [...list].sort((a, b) => (b.created || 0) - (a.created || 0))) {
+    const key = dayKey(w.created);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(w);
+  }
+  return [...groups.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
+}
+
 /* ---------- 단어 목록 ---------- */
 
 function renderList() {
   const q = norm($('#search').value);
-  const items = words
-    .filter((w) => !q || w.word.toLowerCase().includes(q) || w.meaning.toLowerCase().includes(q))
-    .sort((a, b) => (b.created || 0) - (a.created || 0));
+  const items = words.filter((w) => !q || w.word.toLowerCase().includes(q) || w.meaning.toLowerCase().includes(q));
 
-  $('#word-list').replaceChildren(...items.map(wordCard));
+  $('#word-list').replaceChildren(...groupByDay(items).map(([key, list]) => daySection(key, list)));
 
   const empty = $('#list-empty');
   empty.hidden = items.length > 0;
@@ -139,6 +172,28 @@ function renderList() {
       : '아직 단어가 없습니다. 아래 "단어 추가" 버튼으로 첫 단어를 넣어 보세요.';
   }
   renderCount();
+}
+
+function daySection(key, list) {
+  const label = dayLabel(key);
+  const total = words.filter((w) => dayKey(w.created) === key).length;
+  const section = el('section', 'day');
+  section.setAttribute('aria-label', label);
+
+  const head = el('div', 'day-head');
+  const title = el('h2', 'day-title', label);
+  // 검색 중이면 "찾은 수 / 그날 전체"로 보여 준다.
+  const count = el('span', 'day-count', list.length === total ? `${total}개` : `${list.length} / ${total}개`);
+  const button = el('button', 'btn outline day-test', '이 날 시험');
+  button.type = 'button';
+  button.setAttribute('aria-label', `${label}에 저장한 단어 시험`);
+  button.addEventListener('click', () => testDay(key));
+  head.append(title, count, button);
+
+  const ul = el('ul', 'word-list');
+  ul.append(...list.map(wordCard));
+  section.append(head, ul);
+  return section;
 }
 
 const PASTELS = ['lavender', 'mint', 'peach', 'sky', 'butter', 'pink'];
@@ -239,14 +294,49 @@ function showTestPanel(name) {
   for (const p of ['setup', 'run', 'done']) $('#test-' + p).hidden = p !== name;
 }
 
+let preselectDay = null;
+
+function testPool() {
+  if (checkedValue('range') !== 'day') return words;
+  const key = $('#in-day').value;
+  return words.filter((w) => dayKey(w.created) === key);
+}
+
 function renderTestSetup() {
   if (test.active) return;
   if (!$('#test-done').hidden) return;
   showTestPanel('setup');
-  $('#test-setup-msg').textContent = words.length
-    ? `등록한 단어 ${words.length}개를 무작위 순서로 시험합니다.`
-    : '먼저 단어 탭에서 단어를 추가하세요.';
-  $('#test-start').disabled = words.length === 0;
+
+  const select = $('#in-day');
+  const groups = groupByDay(words);
+  const wanted = preselectDay || select.value;
+  preselectDay = null;
+  select.replaceChildren(...groups.map(([key, list]) => {
+    const option = el('option', null, `${dayLabel(key)} (${list.length}개)`);
+    option.value = key;
+    return option;
+  }));
+  if (groups.some(([key]) => key === wanted)) select.value = wanted;
+
+  const byDay = checkedValue('range') === 'day';
+  select.hidden = !byDay;
+  const n = testPool().length;
+  const msg = $('#test-setup-msg');
+  if (!words.length) msg.textContent = '먼저 단어 탭에서 단어를 추가하세요.';
+  else if (byDay) msg.textContent = `${dayLabel(select.value)}에 저장한 단어 ${n}개를 무작위 순서로 시험합니다.`;
+  else msg.textContent = `등록한 단어 ${n}개를 무작위 순서로 시험합니다.`;
+  $('#test-start').disabled = n === 0;
+}
+
+// 단어 탭의 "이 날 시험" 버튼: 그 날짜를 골라 둔 채 시험 탭으로 간다.
+async function testDay(key) {
+  if (test.active && !(await confirmDialog('진행 중인 시험을 그만두고 이 날짜 단어로 새로 시험할까요?', '새로 시험'))) return;
+  test.active = false;
+  $('#test-done').hidden = true;
+  $('#r-day').checked = true;
+  preselectDay = key;
+  if (location.hash === '#test') route();
+  else location.hash = 'test';
 }
 
 function shuffle(arr) {
@@ -647,7 +737,9 @@ function init() {
   $('#btn-cancel').addEventListener('click', () => $('#dlg-word').close());
   $('#btn-delete').addEventListener('click', deleteWord);
 
-  $('#test-start').addEventListener('click', () => startTest(words.map((w) => w.id)));
+  $('#test-start').addEventListener('click', () => startTest(testPool().map((w) => w.id)));
+  document.querySelectorAll('input[name="range"]').forEach((i) => i.addEventListener('change', renderTestSetup));
+  $('#in-day').addEventListener('change', renderTestSetup);
   $('#answer-form').addEventListener('submit', checkAnswer);
   $('#btn-override').addEventListener('click', overrideCorrect);
   $('#btn-next').addEventListener('click', nextQuestion);

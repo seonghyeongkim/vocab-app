@@ -39,13 +39,22 @@
         <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
       </button>
     </div>
-    <ul id="word-list" class="word-list"></ul>
+    <div id="word-list"></div>
     <p id="list-empty" class="empty" hidden></p>
   </section>
 
   <!-- 시험 -->
   <section id="view-test" hidden>
     <div id="test-setup" class="panel">
+      <fieldset class="seg-field">
+        <legend>시험 범위</legend>
+        <div class="seg">
+          <input type="radio" name="range" id="r-all" value="all" checked><label for="r-all">전체 단어</label>
+          <input type="radio" name="range" id="r-day" value="day"><label for="r-day">날짜 고르기</label>
+        </div>
+        <label for="in-day" class="sr-only">시험 볼 날짜</label>
+        <select id="in-day" class="field day-select" hidden></select>
+      </fieldset>
       <fieldset class="seg-field">
         <legend>문제 방식</legend>
         <div class="seg">
