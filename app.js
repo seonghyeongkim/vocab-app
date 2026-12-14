@@ -321,11 +321,26 @@ function renderTestSetup() {
   const byDay = checkedValue('range') === 'day';
   select.hidden = !byDay;
   const n = testPool().length;
+  const limit = testLimit();
+  const source = byDay ? `${dayLabel(select.value)}에 저장한 단어` : '등록한 단어';
   const msg = $('#test-setup-msg');
   if (!words.length) msg.textContent = '먼저 단어 탭에서 단어를 추가하세요.';
-  else if (byDay) msg.textContent = `${dayLabel(select.value)}에 저장한 단어 ${n}개를 무작위 순서로 시험합니다.`;
-  else msg.textContent = `등록한 단어 ${n}개를 무작위 순서로 시험합니다.`;
+  else if (limit && limit < n) msg.textContent = `${source} ${n}개 중 ${limit}개를 무작위로 뽑아 시험합니다.`;
+  else if (limit) msg.textContent = `${source}가 ${n}개뿐이라 ${n}개 모두 무작위 순서로 시험합니다.`;
+  else msg.textContent = `${source} ${n}개를 무작위 순서로 시험합니다.`;
   $('#test-start').disabled = n === 0;
+}
+
+// "문제 수"에서 고른 개수. "전부"면 0.
+function testLimit() {
+  const v = checkedValue('count');
+  return v === 'all' ? 0 : Number(v);
+}
+
+function startSetupTest() {
+  const ids = shuffle(testPool().map((w) => w.id));
+  const limit = testLimit();
+  startTest(limit ? ids.slice(0, limit) : ids);
 }
 
 // 단어 탭의 "이 날 시험" 버튼: 그 날짜를 골라 둔 채 시험 탭으로 간다.
@@ -349,7 +364,7 @@ function shuffle(arr) {
 
 function startTest(ids) {
   const dir = document.querySelector('input[name="dir"]:checked').value;
-  localStorage.setItem(PREFS_KEY, JSON.stringify({ dir }));
+  localStorage.setItem(PREFS_KEY, JSON.stringify({ dir, count: checkedValue('count') }));
   const queue = shuffle(ids.filter(byId));
   if (!queue.length) return resetTest();
   Object.assign(test, { active: true, queue, idx: 0, dir, results: [] });
@@ -726,8 +741,11 @@ function disconnectSync() {
 /* ---------- 시작 ---------- */
 
 function init() {
-  const saved = document.querySelector(`input[name="dir"][value="${loadPrefs().dir}"]`);
+  const prefs = loadPrefs();
+  const saved = document.querySelector(`input[name="dir"][value="${prefs.dir}"]`);
   if (saved) saved.checked = true;
+  const savedCount = document.querySelector(`input[name="count"][value="${prefs.count}"]`);
+  if (savedCount) savedCount.checked = true;
 
   $('#search').addEventListener('input', renderList);
   $('#search-orb').addEventListener('click', () => $('#search').focus());
@@ -737,8 +755,8 @@ function init() {
   $('#btn-cancel').addEventListener('click', () => $('#dlg-word').close());
   $('#btn-delete').addEventListener('click', deleteWord);
 
-  $('#test-start').addEventListener('click', () => startTest(testPool().map((w) => w.id)));
-  document.querySelectorAll('input[name="range"]').forEach((i) => i.addEventListener('change', renderTestSetup));
+  $('#test-start').addEventListener('click', startSetupTest);
+  document.querySelectorAll('input[name="range"], input[name="count"]').forEach((i) => i.addEventListener('change', renderTestSetup));
   $('#in-day').addEventListener('change', renderTestSetup);
   $('#answer-form').addEventListener('submit', checkAnswer);
   $('#btn-override').addEventListener('click', overrideCorrect);
